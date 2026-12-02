@@ -1,9 +1,7 @@
 # Optional RDP provider integration
 
-RDP is unavailable. The source contains optional provider and protected-descriptor
-integration work; it does not establish a qualified desktop-sharing or remote-login
-implementation. Keep capability reporting false until the paired provider,
-credential transport, compositor admission and installed tests all agree.
+RDP capability stays disabled until the provider, credential transport and
+compositor admission pass the installed checks below.
 
 ## Credential and process requirements
 
@@ -39,6 +37,3 @@ Use a disposable installed guest with exact source and runtime receipts:
 6. A fresh approved session after unlocking works; the old client cannot resume.
 7. Malformed/provider-failure paths clean private credentials and owned firewall
    leases, preserve SSH connections and never enable account-bound remote login.
-
-Producer portal tests establish a useful seam; they do not replace these server,
-credential, packaging and native client tests.

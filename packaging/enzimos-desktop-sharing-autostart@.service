@@ -7,7 +7,6 @@ Requires=dbus.service
 [Service]
 Type=exec
 ExecStart=/usr/lib/enzimos-remote/desktop-entry autostart %i
-# Exits successfully once unattended sharing is turned off.
 Restart=on-failure
 RestartSec=15s
 UMask=0077

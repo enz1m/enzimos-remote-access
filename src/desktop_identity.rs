@@ -143,11 +143,11 @@ fn renewal_due(directory: &Path, uid: u32) -> Result<bool> {
     let horizon = crypto(Asn1Time::days_from_now(30))?;
     Ok(crypto(cert.not_after().compare(&horizon))? != std::cmp::Ordering::Greater)
 }
-/// Read the identity of `uid`, creating it when missing.
+/// Opens or creates the sharing identity, renewing expired or interrupted credentials.
 ///
 /// # Errors
 ///
-/// Fails for a non-ordinary account, an incomplete or expired identity, or when creation fails.
+/// Fails for a non-ordinary account, untrusted files, or a failed creation.
 #[allow(unsafe_code, reason = "Linux syscall ABI (geteuid, getuid).")]
 pub fn ensure(directory: &Path, uid: u32) -> Result<Identity> {
     require(
@@ -175,11 +175,7 @@ pub fn ensure(directory: &Path, uid: u32) -> Result<Identity> {
         }
     }
     if present > 0 {
-        // A complete, valid identity that is not about to expire is reused.
-        // An expired or nearly expired certificate, or a set left incomplete by
-        // an interrupted first run, is replaced instead of failing every start
-        // until the user deletes the directory by hand. The new fingerprint is
-        // reported to the caller like a first-time identity.
+        // Rotate expired or incomplete credentials so an interrupted setup cannot block future starts.
         let renew = match read(directory, uid) {
             Ok(identity) if !renewal_due(directory, uid)? => return Ok(identity),
             Ok(_) => true,

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The owner's standing approval to start desktop sharing after sign-in.
 //!
-//! The record lives in its own file, which releases without unattended
-//! sharing never read. See `docs/DESKTOP_SHARING.md` for its format.
+//! See `docs/DESKTOP_SHARING.md` for the persistent record format.
 use crate::{config, desktop_grant, network};
 use enzimos_platform::{Error, Result, files, json, require};
 use serde_json::{Value, json as value};

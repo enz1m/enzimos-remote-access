@@ -353,8 +353,6 @@ fn user_owned_system_credential_requires_read_only_mount_and_single_link() {
 
 #[test]
 fn authenticated_viewer_status_refuses_ambiguous_and_hostile_provider_replies() {
-    // Client status comes from the provider's authenticated-client API and must
-    // preserve uncertainty instead of accepting ambiguous or unbounded replies.
     let reply =
         json!({"id":1,"code":0,"data":[{"id":"3","address":"192.0.2.8","username":"viewer"}]});
     let observed = enzimos_remote_access::desktop_viewers::clients(&reply).unwrap();

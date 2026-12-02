@@ -6,7 +6,7 @@ from exposing an unrelated listener during that interval.
 
 ## Reservation
 
-The existing fixed Root `ExecStartPre` validates the approved session/network,
+The root `ExecStartPre` process validates the approved session and network,
 binds the exact TCP address and port without address/port reuse, then sends the
 listener to PID 1's descriptor store. The unit declares:
 
@@ -25,8 +25,8 @@ The worker receives exactly one descriptor at FD3 with its own `LISTEN_PID` and
 the exact name. It validates Root ownership, TCP stream/listening state, address,
 port, IPv6-only behavior and no `SO_REUSEPORT`; it sets CLOEXEC and passes only
 that descriptor to the encrypted provider. It never binds a replacement socket.
-The existing encrypted-provider PID/executable/cgroup/socket check still decides
-whether sharing is actually listening; a reservation alone is not readiness.
+Sharing is ready only when the encrypted provider passes the PID, executable,
+cgroup and socket checks.
 
 ## Teardown and uncertainty
 

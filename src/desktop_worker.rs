@@ -85,8 +85,7 @@ async fn check_network(bus: &zbus::Connection, grant: &Value) -> Result<()> {
     let firewall = Firewall::new(bus.clone()).await?;
     desktop_grant::verify_network(grant, bus, &firewall).await
 }
-// A firewalld reload or restart and a NetworkManager reconnect briefly report
-// another zone or no answer; only a lasting network change ends sharing.
+// A short lease grace period tolerates transient zone changes during reloads or reconnects.
 fn settle_network(result: Result<()>, unsettled: &mut Option<Instant>) -> Result<()> {
     let Err(error) = result else {
         *unsettled = None;
@@ -342,8 +341,7 @@ pub async fn run(
     let result: Result<()> = async {
         let now = desktop_binding::installed(Path::new(program))?;
         require((fixed.dev(), fixed.ino(), fixed.len(), fixed.mtime(), fixed.mtime_nsec(), fixed.ctime(), fixed.ctime_nsec()) == (now.dev(), now.ino(), now.len(), now.mtime(), now.mtime_nsec(), now.ctime(), now.ctime_nsec()), "desktop-capture-program-replaced")?;
-        // The protected child cannot be inspected through proc after disabling dumps.
-        // Its executable comes from the original checked FD and its task from spawn/pidfd.
+        // Dump protection hides the child in procfs, so use the verified executable FD and pidfd.
         if !rdp {
         let stat = String::from_utf8(files::read_kernel_owned(&PathBuf::from(format!("/proc/{pid}/stat")), 8192, uid)?).map_err(|_| Error("desktop-capture-process-unavailable".into()))?;
         let stat = enzimos_platform::process_identity::parse_stat(&stat, pid)?;
@@ -378,15 +376,12 @@ pub async fn run(
             }
         }
     }.await;
-    // Retire callbacks before delivering termination to the owned capture child.
     watch.retire();
     let stopped = capture.stop().await;
     // The per-run config holds the sharing password; never leave copies behind.
     let _ = std::fs::remove_dir_all(&private_runtime);
     stopped?;
-    // The compositor can close WayVNC before the logind signal is consumed.
-    // Only a positively observed lock of this exact session is a normal stop;
-    // owner loss, network errors and an ordinary capture crash remain failures.
+    // A verified lock can close WayVNC before its logind signal arrives.
     if result.as_ref().is_err_and(|error| {
         matches!(
             error.0.as_str(),
@@ -428,7 +423,6 @@ mod tests {
         };
         capture.stop().await.unwrap();
         assert!(capture.child.try_wait().unwrap().is_some());
-        // A second stop through the same pidfd cannot hit a reused numeric PID.
         capture.stop().await.unwrap();
     }
 }

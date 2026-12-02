@@ -101,8 +101,7 @@ async fn approved_network(
         &addresses,
     )
     .await?;
-    // An approval made before network review starts as it did then; its first
-    // start records the network it runs on (`State::upgrade`).
+    // A legacy approval binds to an identified network when SSH starts.
     if approved["network"].is_array()
         && network::require_identity(&approved["network"], &observed).is_err()
     {
@@ -239,7 +238,6 @@ impl ReviewedProvider for Ssh {
         let mut primary = None;
         let mut identity = Value::Null;
         if enabled {
-            // Apply stops the running listener before acquiring the new lease.
             firewall::lease_rules(&configuration)?;
             identity = self.runtime.block_on(network::observe(
                 &self.bus,
@@ -463,8 +461,7 @@ async fn prepare_or_release(operation: &str, connection: Connection) -> Result<(
             .map(|r| r["key"].clone())
             .collect::<Vec<_>>()
     );
-    // At startup the approved network often connects after this unit starts;
-    // the listener still binds only the approved addresses on the reviewed network.
+    // Wait for approved addresses because network availability can lag unit startup.
     let deadline = Instant::now() + APPROVED_ADDRESS_WAIT;
     let (addresses, firewall_running, observed) = loop {
         match approved_network(&connection, &firewall, &approved).await? {
@@ -521,9 +518,7 @@ async fn prepare_or_release(operation: &str, connection: Connection) -> Result<(
         )? == keys.as_bytes(),
         "remote-published-keys-changed",
     )?;
-    // The interface's zone may already allow the port (public allows ssh/22):
-    // use the priority policy, whose trailing reject makes allowed_networks a
-    // real whitelist for sshd's pre-authentication surface too.
+    // The policy's reject rule takes precedence over broader zone allowances for this port.
     let rules = firewall::lease_rules(&configuration)?;
     // The synchronous lease adapter must run in a bounded blocking worker.
     tokio::task::spawn_blocking(move || {
@@ -532,8 +527,7 @@ async fn prepare_or_release(operation: &str, connection: Connection) -> Result<(
             state.eligible()? == approved,
             "remote-approved-configuration-changed",
         )?;
-        // A configuration transaction that starts this unit has just written the
-        // current layout and holds the lock.
+        // A prepare triggered by a configuration transaction runs under its existing lock.
         if let Some(_exclusive) = state.try_exclusive()? {
             let recordable = firewall_running && network::identifies_connections(&observed);
             if let Err(error) = state.upgrade(&approved, recordable.then_some(&observed)) {
@@ -546,8 +540,7 @@ async fn prepare_or_release(operation: &str, connection: Connection) -> Result<(
             boot_id: &boot,
             interface: &mut firewall,
         };
-        // A firewalld that starts after the network check is leased by the guard,
-        // which checks the reviewed zone first.
+        // The guard revalidates the zone if firewalld starts after this check.
         if firewall_running {
             journal.release()?;
             journal.acquire(&rules)?;
@@ -585,8 +578,7 @@ async fn watch(connection: Connection) -> Result<()> {
     }
     result
 }
-// A network that left the reviewed one may come back; a changed approval or a
-// stopped listener is a decision the guard must not undo.
+// Resume after a network return only while the same approval remains active.
 fn resumable(error: &Error) -> bool {
     firewall_lease::definitive(error)
         && !matches!(
@@ -693,8 +685,7 @@ fn renew_lease(guarded: &Guarded) -> Result<Restored> {
         }
     })
 }
-// The listener can start while its approval is still pending; completing that
-// same approval is not a change of what was reviewed.
+// Pending and completed records can represent the same reviewed approval.
 fn same_review(current: &Value, approved: &Value) -> bool {
     ["configuration", "network", "uid"]
         .iter()

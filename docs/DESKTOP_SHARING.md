@@ -1,4 +1,4 @@
-# Current desktop sharing
+# Desktop sharing
 
 The system-bus service is `org.enzimos.Remote1`, object
 `/org/enzimos/Remote1`, interface `org.enzimos.Remote1`. Methods return one bounded
@@ -138,8 +138,8 @@ or plaintext fallback is enabled. The private owner files are under
 sharing password. These are separate from the administrator and disk passwords.
 The service never puts the password in process arguments or public status.
 Reveal/copy credentials only as an explicit local owner action; never log them.
-Clients must verify the displayed certificate fingerprint. An incomplete identity
-is refused rather than silently rotated.
+Clients must verify the displayed certificate fingerprint. Starting sharing can
+replace expired credentials or finish recovering an interrupted setup.
 
 The process runs as the verified desktop owner. Root approves an immutable
 run-only systemd credential; capture remains unprivileged. Logind and the exact
@@ -151,21 +151,6 @@ records one, NetworkManager connection. While they no
 longer apply only the lease's reject rule stays, and after 20 seconds sharing
 ends. While firewalld is stopped, sharing continues unfiltered.
 
-## Acceptance boundaries
-
-Package14/source `0f831b0` passed an actual encrypted installed guest: native PAM
-and two administrator approvals, decoded Full HD desktop capture, view-only
-input refusal, remote input into the focused native Terminal and lock revocation
-of the listener and existing TLS client. The decoded image and lock UI were
-reviewed. The initial flat frame was followed by a bounded wait for actual pixels.
-
-This used a private desktop overlay and loopback. It does not qualify a new
-consistent default image, physical LAN, remote login, RDP or the Settings UI.
-Package18 also passed broad-port, trusted-interface and source-zone negative
-controls, retained capture/input/lock gates, and actual firewall reload revocation.
-Package19 passed missing-provider/unavailable and signed-provider/available checks.
-These remain private installed fixtures, not default-image acceptance.
-
 ## Firewall metadata authority
 
 The sharing worker has no local seat, so firewalld does not normally authorize
@@ -175,6 +160,4 @@ with `NoNewPrivileges` enabled. User units cannot satisfy this system-unit ident
 Firewall writes retain ordinary administrator authorization. The rule exposes
 firewall metadata to the sharing unit, not credentials or configuration mutation.
 The worker subscribes before its initial read and rechecks the session and the
-reviewed network on logind and firewalld events; it does not poll. Native acceptance verified the actual worker unique bus owner against its
-Root system unit MainPID/start ticks: read-only configuration-info was allowed
-and configuration mutation was refused. The earlier read-denial is retained.
+reviewed network on logind and firewalld events.

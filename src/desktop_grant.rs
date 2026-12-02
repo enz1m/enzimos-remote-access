@@ -103,7 +103,7 @@ pub fn validate(
     addresses: &BTreeSet<IpAddr>,
 ) -> Result<Value> {
     let rdp = crate::desktop_rdp::selected(&value["configuration"]);
-    // `connection` is absent from grants written before connection review.
+    // Legacy grants may omit the reviewed connection.
     let fields = format!(
         "schema boot_id uid nonce session configuration interface zone{}{}",
         if value.get("connection").is_some() {

@@ -42,8 +42,7 @@ pub fn policy_rows(settings: &HashMap<String, OwnedValue>) -> Result<Vec<String>
             && field::<Vec<String>>(settings, "egress_zones")? == vec!["HOST"],
         "remote-firewall-policy-changed",
     )?;
-    // firewalld omits empty list keys, so the packaged policy before its first
-    // rule has no `rich_rules` at all.
+    // Firewalld omits rich_rules when the list is empty.
     let rows = if settings.contains_key("rich_rules") {
         field::<Vec<String>>(settings, "rich_rules")?
     } else {
@@ -173,11 +172,7 @@ impl Firewall {
             !rule.is_empty() && rule.len() <= 512 && !rule.chars().any(char::is_control),
             "remote-firewall-rule-bound",
         )?;
-        // The policy's rich-rule list is read, edited and written back whole;
-        // every user's prepare/release edits it, so serialize them globally or
-        // one user's release can resurrect another's removed rules.
-        // Production edits always run as root; unprivileged test fixtures use a
-        // private bus and have no shared policy to protect.
+        // Serialize full-list updates across users so cleanup cannot restore another user's removed rules.
         // SAFETY: geteuid has no preconditions and cannot fail.
         let _policy = if unsafe { libc::geteuid() } == 0 {
             Some(policy_lock().await?)
@@ -283,8 +278,7 @@ impl Journal<'_, Firewall> {
         }
     }
 }
-// These synchronous adapters run inside the dispatcher's bounded blocking jobs,
-// never from a Tokio worker that is already polling this runtime.
+// Call these adapters from blocking jobs to avoid nesting the Tokio runtime.
 impl Interface for Firewall {
     fn query(&mut self, row: &Rule) -> Result<bool> {
         self.runtime.block_on(self.query_async(row))

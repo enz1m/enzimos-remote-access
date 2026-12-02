@@ -168,7 +168,6 @@ pub fn descendants(leader: u32, uid: u32) -> Result<Vec<u32>> {
         if !seen.insert(pid) {
             continue;
         }
-        // Browser-heavy sessions easily exceed a few hundred processes.
         require(seen.len() <= 4096, "desktop-session-process-bound")?;
         let children = match kernel(pid, uid, &format!("task/{pid}/children"), 8192) {
             Ok(s) => s,

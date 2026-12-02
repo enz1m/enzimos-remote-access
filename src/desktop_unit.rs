@@ -69,8 +69,7 @@ fn execute(
     };
     let store = runtime.block_on(Store::new(connection.clone(), uid))?;
     if operation == "release" {
-        // Attempt every cleanup step even if an earlier one fails, so a grant
-        // revocation error never leaves the firewall rule and socket open.
+        // Continue cleanup after grant revocation fails so the route can still close.
         let revoked = desktop_grant::revoke(uid);
         let capture_revoked = compositor_grant::revoke(uid);
         let released = journal.release_or_forget();
@@ -130,8 +129,7 @@ fn execute(
     );
     let connection = runtime.block_on(store.hold(endpoint))?;
     let result: Result<()> = (|| {
-        // A firewalld that starts after the zone check is leased by the guard,
-        // which checks the reviewed zone first.
+        // The guard revalidates the zone if firewalld starts after this check.
         if firewall_running {
             journal.acquire(&firewall::rules(configuration, firewall::TARGET)?)?;
         }
@@ -157,7 +155,6 @@ fn execute(
         let _ = runtime.block_on(store.clear());
         return Err(error);
     }
-    // Only the control helper's duplicate closes here; PID 1 keeps its reservation.
     drop(connection);
     Ok(())
 }
@@ -235,14 +232,12 @@ const RETRY_LIMIT: Duration = Duration::from_secs(600);
 /// How often a watcher looks for the compositor of a session that has signed in.
 const COMPOSITOR_RECHECK: Duration = Duration::from_secs(2);
 
-// Exits once unattended sharing is off; the remote service disables this unit then.
 async fn autostart(uid: u32, connection: Connection) -> Result<()> {
     let mut failures = 0u32;
     let mut previous = None;
     loop {
         // Subscribing before each attempt leaves no unobserved change.
         let events = Watch::sessions(&connection).await;
-        // A fresh provider binds the current logind, systemd and firewalld owners.
         let result = match Desktop::new(connection.clone()).await {
             Ok(mut desktop) => tokio::task::spawn_blocking(move || desktop.resume(uid))
                 .await
@@ -267,7 +262,6 @@ async fn autostart(uid: u32, connection: Connection) -> Result<()> {
             }
             Ok(Resumed::Waiting(_)) => {}
             Err(_) => {
-                // A start that fails keeps failing on the same session; back off.
                 failures = failures.saturating_add(1);
                 let pause = firewall_lease::RECHECK
                     .saturating_mul(1 << failures.min(6))

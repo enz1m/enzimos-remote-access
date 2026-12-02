@@ -50,7 +50,7 @@ impl Policy {
             ("egress_zones", vec!["HOST".to_owned()]),
             ("rich_rules", rich_rules),
         ] {
-            // Like firewalld 2.5, leave out empty lists.
+            // Firewalld omits empty list properties.
             if !rows.is_empty() {
                 settings.insert(
                     key.into(),

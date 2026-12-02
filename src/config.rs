@@ -179,8 +179,7 @@ pub fn ssh(v: &Value, account: &str, addresses: &BTreeSet<IpAddr>) -> Result<Val
 ///
 /// Fails when the configuration is noncanonical.
 pub fn render_ssh(c: &Value) -> Result<String> {
-    // Public callers cannot bypass review by passing a hand-built Value with
-    // injected account or network lines directly to the renderer.
+    // Validate at the render boundary because public callers can construct unreviewed values.
     let account = c["account"]
         .as_str()
         .ok_or_else(|| Error("ordinary-account-required".into()))?;

@@ -234,8 +234,7 @@ impl<P: ReviewedProvider> Dispatcher<P> {
             let mut p = provider
                 .lock()
                 .map_err(|_| Error("remote-provider-unavailable".into()))?;
-            // Re-observe review before controller takes its exclusive operation
-            // lock; controller calls this again under that lock before pending.
+            // The controller repeats this review under its exclusive operation lock.
             let check = |p: &mut P| -> Result<()> {
                 require(active.load(Ordering::Acquire), "request-cancelled")?;
                 runtime.block_on(authority.recheck(&grant))?;

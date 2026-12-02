@@ -42,8 +42,7 @@ fn validate_network(network: &Value, record: &Value) -> Result<()> {
         )?,
     )
 }
-// The sidecar applies only to the approval it was written for; an approval
-// rewritten by a release that does not know the sidecar leaves it stale.
+// A sidecar is valid only for the approval with the same digest.
 fn binding(record: &Value) -> Result<String> {
     json::fingerprint(&value!({
         "uid": record["uid"],
@@ -94,7 +93,7 @@ impl State {
             return Ok(None);
         };
         let network = if record["schema"] == 2 {
-            // Pre-release builds kept the identity inside the record.
+            // Schema 2 embeds the reviewed network identity.
             let object = record
                 .as_object_mut()
                 .ok_or_else(|| Error("remote-state-fields".into()))?;

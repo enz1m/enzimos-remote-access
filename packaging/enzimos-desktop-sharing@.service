@@ -23,10 +23,7 @@ KillMode=control-group
 TimeoutStartSec=45s
 TimeoutStopSec=30s
 NoNewPrivileges=yes
-# No mount-namespace options (ProtectSystem=, ProtectKernel*=, ProtectControlGroups=,
-# Private*=): systemd would run the `+` prepare/release entries in the unit's own
-# mount namespace, and they must act in PID 1's. The worker runs as the user with
-# NoNewPrivileges, which those options would not restrict further.
+# Keep the privileged prepare and release commands in PID 1's mount namespace.
 RestrictSUIDSGID=yes
 LockPersonality=yes
 TasksMax=32

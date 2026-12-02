@@ -79,9 +79,6 @@ impl Watch {
         Ok(watch)
     }
     /// Watch session `id` through explicit logind and, if running, firewalld owners.
-    ///
-    /// Owned private-bus fixtures use this to prove the subscription boundary.
-    ///
     /// # Errors
     ///
     /// Fails when an owner or the session path is invalid, or a subscription fails.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! Exact existing wire methods; malformed/no-reply calls never reach providers.
+//! Validates D-Bus messages before dispatching to remote-access providers.
 use crate::slots::Slots;
 use crate::{
     desktop_binding, desktop_dispatch,
@@ -232,7 +232,6 @@ impl Handler for Api {
             .map_err(|_| Error("remote-provider-unavailable".into()))?
             .clone();
         for (sender, previous) in observers {
-            // Query reauthenticates the unique sender and its current local session.
             let result = self.desktop.query(&sender).await;
             if result
                 .as_ref()
@@ -243,8 +242,7 @@ impl Handler for Api {
             if result.as_ref().is_ok_and(|value| *value == previous) {
                 continue;
             }
-            // An invalidation contains no viewer or account data. Consumers requery
-            // through the normal authorization boundary, including after owner loss.
+            // A bodyless signal leaves account and viewer data behind query authorization.
             let _ = crate::bus_adapter::bounded(
                 connection.emit_signal(Some(sender.as_str()), PATH, NAME, "DesktopChanged", &()),
                 2,

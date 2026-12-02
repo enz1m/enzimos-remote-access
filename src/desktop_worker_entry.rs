@@ -27,7 +27,6 @@ fn execute() -> Result<()> {
     );
     let connection = listener::receive(endpoint)?;
     std::env::set_current_dir("/")?;
-    // Before Tokio starts threads; no caller-controlled bus address or injection survives.
     for (name, _) in std::env::vars_os() {
         // SAFETY: The process is still single-threaded here, so no other thread reads the
         // environment.

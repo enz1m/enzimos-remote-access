@@ -230,8 +230,7 @@ pub fn listening(
     installed.matches(proof)?;
     let provider_image = installed.executable()?;
     let (worker_image, original_worker) = worker_image()?;
-    // A freshly started worker has not reached its privacy setup yet.
-    // That phase is never admitted as a ready protected provider.
+    // The provider is ready only after its privacy setup is visible.
     if !protected_proc(main_pid, uid)? {
         return Ok(false);
     }

@@ -136,8 +136,7 @@ pub fn table() -> Result<BTreeMap<u64, Socket>> {
     // SAFETY: getpid has no preconditions and cannot fail.
     let pid = unsafe { libc::getpid() };
     let mut table = BTreeMap::new();
-    // /proc/net is a self symlink. Use our numeric PID and stay in the descriptor
-    // walker; kernel namespace observations never come from request paths.
+    // Use the numeric PID because the descriptor walker cannot follow procfs's self symlink.
     for name in ["tcp", "tcp6"] {
         let path = std::path::PathBuf::from(format!("/proc/{pid}/net/{name}"));
         let body = enzimos_platform::files::read_kernel_owned(&path, 4 * 1024 * 1024, uid)?;

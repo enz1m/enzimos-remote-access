@@ -17,7 +17,6 @@ fn execute() -> Result<()> {
     )?;
     enzimos_remote_access::ssh_provider::root_context()?;
     std::env::set_current_dir("/")?;
-    // This runs before creating Tokio or any background task.
     for (name, _) in std::env::vars_os() {
         // SAFETY: The process is still single-threaded here, so no other thread reads the
         // environment.
