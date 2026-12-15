@@ -1,7 +1,7 @@
 # Desktop sharing
 
-The system-bus service is `org.enzimos.Remote1`, object
-`/org/enzimos/Remote1`, interface `org.enzimos.Remote1`. Methods return one bounded
+The system-bus service is `dev.enzim.Remote1`, object
+`/dev/enzim/Remote1`, interface `dev.enzim.Remote1`. Methods return one bounded
 JSON string. Every request has `schema: 1`; extra fields are refused. Use
 `GetCapabilities` before offering a protocol. Remote login and RDP are separate
 capabilities and remain unavailable.

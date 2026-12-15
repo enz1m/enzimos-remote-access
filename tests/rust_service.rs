@@ -42,7 +42,7 @@ fn service_wire_rejects_wrong_path_signature_sender_and_no_reply_before_dispatch
     assert!(service::validate(&call("Introspect", false)).is_err());
     for (path, interface, sender) in [
         ("/bad", service::NAME, ":1.27"),
-        (service::PATH, "org.enzimos.Other1", ":1.27"),
+        (service::PATH, "dev.enzim.Other1", ":1.27"),
         (service::PATH, service::NAME, ":abc.def"),
     ] {
         let message = Message::method_call(path, "Apply")

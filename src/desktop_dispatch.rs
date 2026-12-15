@@ -175,7 +175,7 @@ impl<P: Reviewed> Dispatcher<P> {
             .authority
             .authorize(
                 sender,
-                "org.enzimos.remote.desktop",
+                "dev.enzim.remote.desktop",
                 request["allow_interaction"]
                     .as_bool()
                     .ok_or_else(|| enzimos_platform::Error("unexpected JSON value type".into()))?,

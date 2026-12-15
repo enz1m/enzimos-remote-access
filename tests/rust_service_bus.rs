@@ -139,7 +139,7 @@ async fn private_service_preserves_wire_refusals_no_reply_and_full_idle_lifetime
         let result = proxy.call::<_, _, String>(method, &body).await;
         match result {
             Err(zbus::Error::MethodError(name, Some(message), _)) => {
-                assert_eq!(name.as_str(), "org.enzimos.Remote1.Refused");
+                assert_eq!(name.as_str(), "dev.enzim.Remote1.Refused");
                 assert!(!message.contains("private"));
             }
             _ => panic!("expected exact public refusal"),
@@ -159,7 +159,7 @@ async fn private_service_preserves_wire_refusals_no_reply_and_full_idle_lifetime
     let refused = proxy.call::<_, _, String>("Apply", &"{}").await;
     match refused {
         Err(zbus::Error::MethodError(name, Some(message), _)) => {
-            assert_eq!(name.as_str(), "org.enzimos.Remote1.Refused");
+            assert_eq!(name.as_str(), "dev.enzim.Remote1.Refused");
             assert_eq!(message, "operation-unavailable-or-outcome-unknown");
         }
         _ => panic!("expected safe public error"),

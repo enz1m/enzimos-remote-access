@@ -149,8 +149,8 @@ dependencies = [
 
 [[package]]
 name = "enzimos-platform"
-version = "0.2.0"
-source = "git+https://github.com/enz1m/enzimos-packages.git?rev=bfbc46409befb5bbd67e766a1175f6b0a94774d7#bfbc46409befb5bbd67e766a1175f6b0a94774d7"
+version = "0.2.1"
+source = "git+https://github.com/enz1m/enzimos-packages.git?rev=140d1fddc43b83fd303e725aa96146445d6001b3#140d1fddc43b83fd303e725aa96146445d6001b3"
 dependencies = [
  "libc",
  "serde",
@@ -180,8 +180,8 @@ dependencies = [
 
 [[package]]
 name = "enzimos-system-backend"
-version = "0.2.0"
-source = "git+https://github.com/enz1m/enzimos-packages.git?rev=bfbc46409befb5bbd67e766a1175f6b0a94774d7#bfbc46409befb5bbd67e766a1175f6b0a94774d7"
+version = "0.2.1"
+source = "git+https://github.com/enz1m/enzimos-packages.git?rev=140d1fddc43b83fd303e725aa96146445d6001b3#140d1fddc43b83fd303e725aa96146445d6001b3"
 dependencies = [
  "enzimos-platform",
  "futures-util",

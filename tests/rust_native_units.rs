@@ -111,7 +111,7 @@ fn all_unit_commands_resolve_to_packaged_binaries() {
         DESKTOP_AUTOSTART,
         include_str!("../packaging/enzimos-sshd-retry.service"),
         include_str!("../packaging/enzimos-remote-access.service"),
-        include_str!("../packaging/org.enzimos.Remote1.service"),
+        include_str!("../packaging/dev.enzim.Remote1.service"),
     ] {
         for key in [
             "Exec",
@@ -133,7 +133,7 @@ fn all_unit_commands_resolve_to_packaged_binaries() {
             }
         }
     }
-    let policy = include_str!("../packaging/org.enzimos.Remote1.policy");
+    let policy = include_str!("../packaging/dev.enzim.Remote1.policy");
     assert_eq!(
         policy
             .matches("<allow_active>auth_admin</allow_active>")

@@ -142,7 +142,7 @@ pub fn decode_reply(member: &str, body: &[u8]) -> Result<Value> {
 }
 fn public_bus_error(error: zbus::Error) -> Error {
     if let zbus::Error::MethodError(name, Some(message), _) = error
-        && name.as_str() == "org.enzimos.Remote1.Refused"
+        && name.as_str() == "dev.enzim.Remote1.Refused"
         && (1..=96).contains(&message.len())
         && message.as_bytes()[0].is_ascii_lowercase()
         && message

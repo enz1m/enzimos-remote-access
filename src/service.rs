@@ -25,9 +25,9 @@ use zbus::{
     message::{Flags, Type},
 };
 /// Well-known bus name of the service.
-pub const NAME: &str = "org.enzimos.Remote1";
+pub const NAME: &str = "dev.enzim.Remote1";
 /// Object path of the service.
-pub const PATH: &str = "/org/enzimos/Remote1";
+pub const PATH: &str = "/dev/enzim/Remote1";
 const METHODS: [(&str, bool); 13] = [
     ("GetCapabilities", false),
     ("Query", false),
@@ -306,7 +306,7 @@ async fn reply(connection: &Connection, message: &Message, result: Result<Value>
             crate::bus_adapter::bounded(
                 connection.reply_error(
                     &message.header(),
-                    "org.enzimos.Remote1.Refused",
+                    "dev.enzim.Remote1.Refused",
                     &public(error),
                 ),
                 2,

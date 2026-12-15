@@ -139,7 +139,7 @@ impl Policy {
         assert!(
             matches!(
                 action,
-                "org.enzimos.remote.configure" | "org.enzimos.remote.desktop"
+                "dev.enzim.remote.configure" | "dev.enzim.remote.desktop"
             ),
             "known action"
         );
@@ -259,7 +259,7 @@ async fn fresh_authority_rechecks_lock_owner_specific_fallback_and_cancels_pendi
     let grant = authority
         .authorize(
             &sender,
-            "org.enzimos.remote.desktop",
+            "dev.enzim.remote.desktop",
             false,
             Instant::now(),
             150000,
@@ -273,7 +273,7 @@ async fn fresh_authority_rechecks_lock_owner_specific_fallback_and_cancels_pendi
         authority
             .authorize(
                 &sender,
-                "org.enzimos.remote.configure",
+                "dev.enzim.remote.configure",
                 true,
                 Instant::now(),
                 150000
@@ -305,7 +305,7 @@ async fn fresh_authority_rechecks_lock_owner_specific_fallback_and_cancels_pendi
         pending_authority
             .authorize(
                 &pending_sender,
-                "org.enzimos.remote.desktop",
+                "dev.enzim.remote.desktop",
                 true,
                 Instant::now(),
                 150000,
