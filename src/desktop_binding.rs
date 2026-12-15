@@ -18,7 +18,7 @@ use std::{
     path::{Path, PathBuf},
 };
 /// Installed compositor executable.
-pub const COMPOSITOR: &str = "/usr/lib/enzui/compositor/hyprland-current-build/enz-hyprland";
+pub const COMPOSITOR: &str = "/usr/lib/enzui/compositor/hyprland-current-build/enzimos-hyprland";
 const COMPOSITORS: [&str; 2] = [
     COMPOSITOR,
     "/usr/lib/enzui/compositor/hyprland-current-build/Hyprland",
