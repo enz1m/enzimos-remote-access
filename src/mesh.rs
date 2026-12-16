@@ -343,6 +343,12 @@ async fn reply(connection: &Connection, message: &Message, result: Result<Value>
     }
 }
 
+/// Whether a successful call of `member` announces `Changed`. A `Query` does not, so a
+/// client that re-queries on `Changed` does not loop.
+fn changes_state(member: &str) -> bool {
+    member != "Query"
+}
+
 /// Serve calls until idle for `idle`.
 ///
 /// # Errors
@@ -380,11 +386,12 @@ pub async fn serve(mut stream: MessageStream, api: Api, idle: Duration) -> Resul
                 };
                 let api = Arc::clone(&api);
                 let connection = connection.clone();
+                let changes = changes_state(call.member);
                 tasks.spawn(async move {
                     let result = timeout(Duration::from_secs(240), api.handle(call))
                         .await
                         .unwrap_or_else(|_| Err(Error("mesh-request-outcome-unknown".into())));
-                    let changed = result.is_ok();
+                    let changed = changes && result.is_ok();
                     reply(&connection, &message, result).await?;
                     if changed {
                         let _ = crate::bus_adapter::bounded(
@@ -413,6 +420,14 @@ pub async fn serve(mut stream: MessageStream, api: Api, idle: Duration) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_changes_announce_changed() {
+        assert!(!changes_state("Query"));
+        for (member, _) in METHODS.iter().filter(|(m, _)| *m != "Query") {
+            assert!(changes_state(member), "{member}");
+        }
+    }
 
     #[test]
     fn requests_name_a_known_provider_and_no_other_fields() {
