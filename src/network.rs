@@ -99,11 +99,22 @@ fn property<T: TryFrom<OwnedValue>>(value: OwnedValue) -> Result<T> {
 /// Returns the UUID of the NetworkManager connection active on `interface`.
 ///
 /// Returns `None` when NetworkManager is not running or does not manage the
-/// interface.
+/// interface. A private network's tunnel interface is identified by its provider and
+/// signed-in node instead.
 ///
 /// # Errors
 /// Fails when NetworkManager's owner changes or its reply is malformed.
 pub async fn connection(bus: &Connection, interface: &str) -> Result<Option<String>> {
+    if crate::mesh_provider::Provider::from_interface(interface).is_some() {
+        // NetworkManager leaves tunnel interfaces alone; the provider's signed-in node
+        // identifies the network instead.
+        let interface = interface.to_owned();
+        return tokio::task::spawn_blocking(move || {
+            crate::mesh_provider::interface_identity(&interface)
+        })
+        .await
+        .map_err(|_| Error("network-connection-identity-invalid".into()));
+    }
     let Some(manager) = Pinned::if_running(bus.clone(), NETWORK_MANAGER).await? else {
         return Ok(None);
     };

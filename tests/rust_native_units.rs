@@ -112,6 +112,8 @@ fn all_unit_commands_resolve_to_packaged_binaries() {
         include_str!("../packaging/enzimos-sshd-retry.service"),
         include_str!("../packaging/enzimos-remote-access.service"),
         include_str!("../packaging/dev.enzim.Remote1.service"),
+        include_str!("../packaging/enzimos-mesh.service"),
+        include_str!("../packaging/dev.enzim.Mesh1.service"),
     ] {
         for key in [
             "Exec",
@@ -180,4 +182,21 @@ fn upgrade_hook_starts_the_guard_of_every_listener_that_binds_to_one() {
     ] {
         assert!(hook.contains(text), "{text}");
     }
+}
+#[test]
+fn private_network_service_is_its_own_bus_name_and_action() {
+    let unit = include_str!("../packaging/enzimos-mesh.service");
+    assert_eq!(fields(unit, "BusName"), ["dev.enzim.Mesh1"]);
+    assert_eq!(
+        fields(unit, "ExecStart"),
+        ["/usr/lib/enzimos-remote/remote-service mesh"]
+    );
+    let policy = include_str!("../packaging/dev.enzim.Mesh1.policy");
+    assert!(policy.contains(&format!(
+        "action id=\"{}\"",
+        enzimos_remote_access::mesh::ACTION
+    )));
+    assert!(!policy.contains("<allow_active>yes"));
+    let bus = include_str!("../packaging/dev.enzim.Mesh1.conf");
+    assert!(bus.contains("<policy user=\"root\"><allow own=\"dev.enzim.Mesh1\"/>"));
 }

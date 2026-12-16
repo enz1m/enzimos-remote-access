@@ -42,6 +42,25 @@ reloads, stops and restarts in the same way as SSH. To stop it yourself, use `re
 `stop-desktop --allow-interaction`. This closes desktop connections and leaves
 SSH sessions running.
 
+## Private networks
+
+`dev.enzim.Mesh1`, served by the same binary as `remote-service mesh`, signs
+this computer in to Tailscale (or a self-hosted Headscale) or NetBird (cloud
+or self-hosted management) and reports its state. System1's
+`mesh-provider-change` installs and removes the provider package; nothing is
+installed or connected by default. A Tailscale auth key or NetBird setup key
+arrives as a sealed read-only memfd and reaches the provider's client only on
+its standard input. Every change needs the `dev.enzim.mesh.connect`
+administrator authorization.
+
+The tunnel interfaces `tailscale0` and `wt0` belong to the firewalld zone
+`enzimos-mesh`, which rejects everything except the listeners approved here
+and Phone Link while its switch is on. Tailscale runs with
+`--netfilter-mode=off` and NetBird with `--disable-firewall`, so firewalld
+alone decides what the tunnel reaches. An SSH or sharing approval on a tunnel
+address records the provider's signed-in node as its network, so it can
+start at boot like one on a NetworkManager connection.
+
 Separate remote desktop login and RDP are unavailable in this release. See the
 [desktop sharing guide](docs/DESKTOP_SHARING.md), the
 [listener lifecycle](docs/LISTENER_LIFETIME.md) and the

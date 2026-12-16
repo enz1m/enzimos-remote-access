@@ -32,6 +32,8 @@ pub mod firewall_lease;
 pub mod keys;
 /// Desktop-sharing listener reservation and handoff.
 pub mod listener;
+pub mod mesh;
+pub mod mesh_provider;
 /// Local addresses, interfaces and the reviewed network identity.
 pub mod network;
 pub mod notify;

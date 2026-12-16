@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=dev.enzim.Mesh1
+Exec=/usr/lib/enzimos-remote/remote-service mesh
+User=root
+SystemdService=enzimos-mesh.service
