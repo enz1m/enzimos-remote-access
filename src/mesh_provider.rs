@@ -12,6 +12,7 @@ use std::{path::Path, time::Duration};
 const SYSTEMCTL: &str = "/usr/bin/systemctl";
 const SYSTEMD_RUN: &str = "/usr/bin/systemd-run";
 const FIREWALL_CMD: &str = "/usr/bin/firewall-cmd";
+const FIREWALL_OFFLINE_CMD: &str = "/usr/bin/firewall-offline-cmd";
 const OUTPUT: usize = 1024 * 1024;
 /// Firewall zone of every provider's tunnel interface.
 pub const ZONE: &str = "enzimos-mesh";
@@ -741,40 +742,58 @@ pub fn prepare_removal(provider: Provider) -> Result<()> {
     )
 }
 
+/// Whether firewalld runs: `firewall-cmd --state` succeeds only while it does.
+fn firewalld_running() -> Result<bool> {
+    Ok(run(FIREWALL_CMD, &["--state"], &[], 30)?.status.success())
+}
+
 /// Whether Phone Link's ports are open in [`ZONE`].
+///
+/// Reads the saved configuration offline while firewalld is stopped.
 ///
 /// # Errors
 ///
-/// Fails when firewalld cannot be queried.
+/// Fails when the firewall configuration cannot be queried.
 pub fn phone_link() -> Result<bool> {
-    let output = run(
-        FIREWALL_CMD,
-        &[
-            "--permanent",
-            &format!("--zone={ZONE}"),
-            &format!("--query-port={}", PHONE_LINK_PORTS[0]),
-        ],
-        &[],
-        30,
-    )?;
+    let zone = format!("--zone={ZONE}");
+    let query = format!("--query-port={}", PHONE_LINK_PORTS[0]);
+    let output = if firewalld_running()? {
+        run(FIREWALL_CMD, &["--permanent", &zone, &query], &[], 30)?
+    } else {
+        run(FIREWALL_OFFLINE_CMD, &[&zone, &query], &[], 30)?
+    };
     Ok(output.status.success())
 }
 
 /// Open or close Phone Link's ports in [`ZONE`], permanently and in the running firewall.
+///
+/// While firewalld is stopped only the saved configuration changes, so the choice
+/// applies once firewalld starts; nothing filters the tunnel until then.
 ///
 /// # Errors
 ///
 /// Fails when firewalld refuses.
 pub fn set_phone_link(on: bool) -> Result<()> {
     let zone = format!("--zone={ZONE}");
-    for permanent in [true, false] {
+    let running = firewalld_running()?;
+    let passes: &[Option<&str>] = if running {
+        &[Some("--permanent"), None]
+    } else {
+        &[None]
+    };
+    let program = if running {
+        FIREWALL_CMD
+    } else {
+        FIREWALL_OFFLINE_CMD
+    };
+    for permanent in passes {
         for port in PHONE_LINK_PORTS {
             let action = format!("--{}-port={port}", if on { "add" } else { "remove" });
             let mut args = vec![zone.as_str(), action.as_str()];
-            if permanent {
-                args.insert(0, "--permanent");
+            if let Some(flag) = permanent {
+                args.insert(0, flag);
             }
-            let output = run(FIREWALL_CMD, &args, &[], 30)?;
+            let output = run(program, &args, &[], 30)?;
             let detail = String::from_utf8_lossy(&output.stderr);
             require(
                 output.status.success()

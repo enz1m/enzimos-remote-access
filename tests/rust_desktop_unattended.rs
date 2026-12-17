@@ -51,7 +51,7 @@ fn records_hold_only_encrypted_vnc_sharing_on_an_identified_reviewed_network() {
         ("/configuration/allowed_networks", json!(["0.0.0.0/0"])),
         ("/configuration/port", json!(80)),
         ("/network/0/connection", json!(null)),
-        ("/network/0/zone", json!(null)),
+        ("/network/0/zone", json!("")),
         ("/network/0/address", json!("192.0.2.5")),
         ("/network", json!([])),
     ] {
@@ -62,6 +62,10 @@ fn records_hold_only_encrypted_vnc_sharing_on_an_identified_reviewed_network() {
             "{pointer}"
         );
     }
+    // Sharing reviewed while firewalld was stopped has no zone to record.
+    let mut unfiltered = record(1000);
+    unfiltered["network"][0]["zone"] = json!(null);
+    desktop_unattended::validate(&unfiltered, 1000).unwrap();
     let mut extra = record(1000);
     extra["password"] = json!("secret");
     assert!(desktop_unattended::validate(&extra, 1000).is_err());
@@ -124,7 +128,7 @@ fn records_from_other_releases_leave_sharing_off_and_stay_in_place() {
 }
 
 #[test]
-fn grants_without_a_reviewed_connection_still_load_and_accept_any_connection() {
+fn grants_without_a_reviewed_connection_or_zone_still_load_and_accept_any() {
     let addresses = BTreeSet::from(["192.0.2.4".parse::<IpAddr>().unwrap()]);
     let session = json!({"uid":1000,"id":"c1","leader":123,"seat":"seat0","manager_owned":true,
         "compositor":{"pid":124,"start_ticks":4321,"device":1,"inode":2,"mount_namespace":[3,4]},
@@ -155,6 +159,19 @@ fn grants_without_a_reviewed_connection_still_load_and_accept_any_connection() {
     unmanaged["connection"] = Value::Null;
     desktop_grant::validate(&unmanaged, 1000, "boot-a", &addresses).unwrap();
     desktop_grant::approved_connection(&unmanaged, Some("any")).unwrap();
+    let mut unfiltered = legacy.clone();
+    unfiltered["zone"] = Value::Null;
+    desktop_grant::validate(&unfiltered, 1000, "boot-a", &addresses).unwrap();
+    for zone in [None, Some("public")] {
+        desktop_grant::approved_zone(&unfiltered, zone).unwrap();
+    }
+    desktop_grant::approved_zone(&legacy, None).unwrap();
+    assert_eq!(
+        desktop_grant::approved_zone(&legacy, Some("public"))
+            .unwrap_err()
+            .0,
+        "desktop-approved-network-changed"
+    );
     let mut malformed = legacy;
     malformed["connection"] = json!("not a uuid\n");
     assert!(desktop_grant::validate(&malformed, 1000, "boot-a", &addresses).is_err());

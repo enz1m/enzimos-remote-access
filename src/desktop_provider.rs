@@ -275,13 +275,9 @@ impl Desktop {
     }
     fn reviewed_network(&self, address: IpAddr) -> Result<Value> {
         let addresses = network::interfaces()?;
-        require(
-            self.runtime.block_on(self.firewall.running())?,
-            "desktop-unattended-network-identity-unavailable",
-        )?;
-        let observed = self.runtime.block_on(network::observe(
+        let observed = self.runtime.block_on(network::review(
             &self.connection,
-            Some(&self.firewall),
+            &self.firewall,
             &addresses,
             &[address],
         ))?;
@@ -510,7 +506,11 @@ impl Reviewed for Desktop {
         let interface = addresses
             .get(&ip)
             .ok_or_else(|| Error("desktop-listen-address-unavailable".into()))?;
-        let zone = self.runtime.block_on(self.firewall.zone_for(interface))?;
+        let zone = if self.runtime.block_on(self.firewall.running())? {
+            Some(self.runtime.block_on(self.firewall.zone_for(interface))?)
+        } else {
+            None
+        };
         let connection = self
             .runtime
             .block_on(network::connection(&self.connection, interface))?;
@@ -564,7 +564,7 @@ impl Reviewed for Desktop {
         let row = &network[0];
         require(
             row["interface"] == grant["interface"]
-                && row["zone"] == grant["zone"]
+                && desktop_grant::approved_zone(&grant, row["zone"].as_str()).is_ok()
                 && grant
                     .get("connection")
                     .is_none_or(|reviewed| *reviewed == row["connection"]),

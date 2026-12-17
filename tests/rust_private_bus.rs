@@ -4,6 +4,7 @@ use enzimos_remote_access::{
     bus_adapter::Pinned,
     firewall::{self, Rule},
     firewall_bus::Firewall,
+    network,
     system::System,
 };
 use std::collections::HashMap;
@@ -249,6 +250,18 @@ async fn private_bus_cleanup_is_exact_and_provider_replacement_never_retries() {
         inactive.zone_for("eth0").await.unwrap_err().0,
         "remote-firewall-inactive"
     );
+    // A review while firewalld is stopped records the listen address's network without a zone.
+    let listen: std::net::IpAddr = "192.0.2.4".parse().unwrap();
+    let reviewed = network::review(
+        &connection,
+        &inactive,
+        &[(listen, "eth0".to_owned())].into(),
+        &[listen],
+    )
+    .await
+    .unwrap();
+    assert!(reviewed[0]["zone"].is_null());
+    network::validate_identity(&reviewed, &[listen]).unwrap();
     assert!(firewall.query_async(&row).await.is_err());
     let restarted_firewall = Builder::address(address.as_str())
         .unwrap()

@@ -239,9 +239,9 @@ impl ReviewedProvider for Ssh {
         let mut identity = Value::Null;
         if enabled {
             firewall::lease_rules(&configuration)?;
-            identity = self.runtime.block_on(network::observe(
+            identity = self.runtime.block_on(network::review(
                 &self.bus,
-                Some(&self.firewall),
+                &self.firewall,
                 &addresses,
                 &approved_addresses(&configuration)?,
             ))?;

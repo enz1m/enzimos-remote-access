@@ -103,6 +103,39 @@ fn without_firewalld_the_reviewed_interface_and_connection_still_decide() {
     }
 }
 
+#[test]
+fn a_network_reviewed_without_firewalld_is_kept_and_still_binds_the_listener() {
+    let (_temp, _directory, approving, later) = states();
+    let address = "192.168.10.5".parse().unwrap();
+    let reviewed = json!([network::identity(address, "wlan0", None, Some(HOME))]);
+    approving
+        .write(1000, "complete", &configuration(), &reviewed, "")
+        .unwrap();
+    assert_eq!(later.eligible().unwrap()["network"], reviewed);
+    // Firewalld may stay off or be turned on later; neither moves the approval.
+    for zone in [None, Some("public"), Some("home")] {
+        network::require_identity(
+            &reviewed,
+            &json!([network::identity(address, "wlan0", zone, Some(HOME))]),
+        )
+        .unwrap();
+    }
+    for observed in [
+        network::identity(address, "enp1s0", None, Some(HOME)),
+        network::identity(address, "wlan0", Some("public"), None),
+    ] {
+        assert_eq!(
+            network::require_identity(&reviewed, &json!([observed]))
+                .unwrap_err()
+                .0,
+            "ssh-approved-network-changed"
+        );
+    }
+    let mut blank = reviewed;
+    blank[0]["zone"] = json!("");
+    assert!(network::validate_identity(&blank, &[address]).is_err());
+}
+
 #[allow(unsafe_code, reason = "Linux syscall ABI (geteuid).")]
 fn states() -> (tempfile::TempDir, std::path::PathBuf, State, State) {
     let work = std::path::PathBuf::from(

@@ -175,6 +175,8 @@ pub fn identity(
 }
 /// Validates a reviewed network identity for `addresses`, in listen-address order.
 ///
+/// A row reviewed while firewalld was not running has no zone.
+///
 /// # Errors
 /// Refuses rows that do not describe exactly `addresses` or carry invalid names.
 pub fn validate_identity(v: &Value, addresses: &[IpAddr]) -> Result<()> {
@@ -191,7 +193,7 @@ pub fn validate_identity(v: &Value, addresses: &[IpAddr]) -> Result<()> {
         require(
             row["address"] == address.to_string()
                 && text(&row["interface"])
-                && zone(&row["zone"]).is_ok()
+                && (row["zone"].is_null() || zone(&row["zone"]).is_ok())
                 && (row["connection"].is_null() || text(&row["connection"])),
             "ssh-network-identity-invalid",
         )?;
@@ -206,8 +208,8 @@ pub fn identifies_connections(v: &Value) -> bool {
 }
 /// Refuses an observed network that differs from the reviewed one.
 ///
-/// An observed row without a zone, taken while firewalld is not running,
-/// matches any reviewed zone.
+/// A zone is compared only when both rows carry one: a row taken while
+/// firewalld was not running has none.
 ///
 /// # Errors
 /// Fails with `ssh-approved-network-changed` when any address, interface,
@@ -220,13 +222,28 @@ pub fn require_identity(approved: &Value, observed: &Value) -> Result<()> {
                     ["address", "interface", "connection"]
                         .iter()
                         .all(|key| approved[key] == observed[key])
-                        && (observed["zone"].is_null() || approved["zone"] == observed["zone"])
+                        && (observed["zone"].is_null()
+                            || approved["zone"].is_null()
+                            || approved["zone"] == observed["zone"])
                         && observed.as_object().is_some_and(|row| row.len() == 4)
                 })
         }
         _ => false,
     };
     require(same, "ssh-approved-network-changed")
+}
+/// Observes `addresses` for a new review, with a zone only while firewalld runs.
+///
+/// # Errors
+/// Fails like [`observe`], or when the bus cannot report whether firewalld runs.
+pub async fn review(
+    bus: &Connection,
+    firewall: &Firewall,
+    interfaces: &BTreeMap<IpAddr, String>,
+    addresses: &[IpAddr],
+) -> Result<Value> {
+    let running = firewall.running().await?;
+    observe(bus, running.then_some(firewall), interfaces, addresses).await
 }
 /// Observes the network each of `addresses` is on now, in the reviewed identity format.
 ///

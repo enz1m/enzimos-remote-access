@@ -141,7 +141,7 @@ pub fn validate(
     )?;
     require(
         text(&value["interface"], b"_.:-")
-            && text(&value["zone"], b"_.:-")
+            && (value["zone"].is_null() || text(&value["zone"], b"_.:-"))
             && (value.get("connection").is_none_or(Value::is_null)
                 || text(&value["connection"], b"-")),
         "desktop-network-proof-invalid",
@@ -292,13 +292,14 @@ pub fn approved_interface(grant: &Value, interfaces: &BTreeMap<IpAddr, String>) 
 }
 /// Refuses a firewall zone other than the reviewed one.
 ///
-/// `zone` is `None` while firewalld is not running, which leaves nothing to compare.
+/// `zone` is `None` while firewalld is not running, and a grant reviewed while it
+/// was not running has no zone; either leaves nothing to compare.
 ///
 /// # Errors
 /// Fails with `desktop-approved-network-changed` for a different zone.
 pub fn approved_zone(grant: &Value, zone: Option<&str>) -> Result<()> {
     require(
-        zone.is_none_or(|zone| grant["zone"] == zone),
+        grant["zone"].is_null() || zone.is_none_or(|zone| grant["zone"] == zone),
         "desktop-approved-network-changed",
     )
 }
