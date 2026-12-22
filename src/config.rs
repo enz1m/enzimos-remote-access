@@ -366,6 +366,13 @@ pub fn desktop(v: &Value, addresses: &BTreeSet<IpAddr>) -> Result<Value> {
     result["allowed_networks"] = value!(networks(&v["allowed_networks"], ip)?);
     Ok(result)
 }
+/// Whether the VNC server and its configuration file take `password` unchanged:
+/// printable ASCII without a space at either end.
+pub fn sharing_password(password: &str) -> bool {
+    (12..=128).contains(&password.len())
+        && password.bytes().all(|c| (b' '..=b'~').contains(&c))
+        && password.trim() == password
+}
 /// RDP server TLS configuration naming files in `directory`.
 ///
 /// # Errors
@@ -387,13 +394,7 @@ pub fn tls_config(directory: &Path, password: &str) -> Result<Vec<u8>> {
                 .any(|c| b"\n\r\0=".contains(c)),
         "desktop-private-identity-path",
     )?;
-    require(
-        (32..=128).contains(&password.len())
-            && password
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)),
-        "desktop-private-password-bound",
-    )?;
+    require(sharing_password(password), "desktop-private-password-bound")?;
     let directory = directory
         .to_str()
         .ok_or_else(|| Error("desktop-private-identity-path".into()))?;

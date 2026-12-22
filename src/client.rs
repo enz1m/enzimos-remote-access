@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 //! Explicit local review followed by fresh approval; only JSON crosses the bus.
-use crate::{dispatch, service};
-use enzimos_platform::{Error, Result, files, json, require};
+use crate::{desktop_identity, dispatch, service};
+use enzimos_platform::{Error, Result, accounts, files, json, require};
 use serde_json::{Value, json as value};
-use std::{path::PathBuf, time::Duration};
+use std::{io::Read, path::PathBuf, time::Duration};
 use zbus::{Connection, Proxy};
+use zeroize::Zeroizing;
 /// A parsed local command.
 pub struct Command {
     /// Command name.
@@ -17,7 +18,7 @@ pub struct Command {
     pub unattended: Option<bool>,
 }
 /// Usage text.
-pub const HELP: &str = "enzimos-remote capabilities|query|query-desktop|review-disconnect|disconnect|review-stop-desktop|stop-desktop|review FILE|apply FILE|review-desktop FILE|apply-desktop FILE|review-unattended-desktop on|off|set-unattended-desktop on|off [--allow-interaction]\n";
+pub const HELP: &str = "enzimos-remote capabilities|query|query-desktop|review-disconnect|disconnect|review-stop-desktop|stop-desktop|review FILE|apply FILE|review-desktop FILE|apply-desktop FILE|review-unattended-desktop on|off|set-unattended-desktop on|off [--allow-interaction]|set-sharing-password (read from standard input; empty generates one)\n";
 /// Parse command-line arguments.
 ///
 /// # Errors
@@ -59,6 +60,7 @@ pub fn parse(args: &[String]) -> Result<Command> {
                 | "apply"
                 | "review-desktop"
                 | "apply-desktop"
+                | "set-sharing-password"
         ),
         "invalid-local-command",
     )?;
@@ -153,6 +155,24 @@ fn public_bus_error(error: zbus::Error) -> Error {
     }
     Error("operation-unavailable-or-outcome-unknown".into())
 }
+#[allow(unsafe_code, reason = "Linux syscall ABI (getuid).")]
+fn set_sharing_password() -> Result<Value> {
+    let mut input = Zeroizing::new(String::new());
+    std::io::stdin()
+        .take(1024)
+        .read_to_string(&mut input)
+        .map_err(|_| Error("desktop-private-password-bound".into()))?;
+    let password = input.strip_suffix('\n').unwrap_or(&input);
+    // SAFETY: getuid has no preconditions and cannot fail.
+    let uid = unsafe { libc::getuid() };
+    let home = PathBuf::from(accounts::lookup_uid(uid)?.home);
+    desktop_identity::set_password(
+        &home.join(".local/share/enzimos/remote-desktop"),
+        uid,
+        (!password.is_empty()).then_some(password),
+    )?;
+    Ok(value!({"schema":1}))
+}
 /// Run `command` against the remote-access service.
 ///
 /// # Errors
@@ -168,6 +188,9 @@ pub async fn execute(command: Command) -> Result<Value> {
                 && unsafe { libc::getuid() } == unsafe { libc::geteuid() },
             "ordinary-account-required",
         )?;
+    }
+    if command.name == "set-sharing-password" {
+        return set_sharing_password();
     }
     let configuration = if let Some(path) = &command.configuration {
         let path =

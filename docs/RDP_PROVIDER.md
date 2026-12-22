@@ -5,7 +5,8 @@ compositor admission pass the installed checks below.
 
 ## Credential and process requirements
 
-- Use a separate generated sharing identity. Administrator approval authorizes
+- Use a separate generated sharing identity. KRDP takes only generated passwords;
+  one the owner chose for VNC is refused. Administrator approval authorizes
   exposure; it does not disclose the administrator or disk password to clients.
 - KRDP's configured users are read through QtKeychain. Integrate the existing
   login-unlocked Secret Service, or a separately audited protected credential

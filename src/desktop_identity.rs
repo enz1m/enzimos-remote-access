@@ -62,6 +62,28 @@ fn private_read(directory: &std::fs::File, name: &str, uid: u32) -> Result<Zeroi
     )?;
     Ok(bytes)
 }
+fn stored_password(credential: &mut serde_json::Value) -> Result<Zeroizing<String>> {
+    match credential
+        .as_object_mut()
+        .and_then(|credential| credential.remove("password"))
+    {
+        Some(serde_json::Value::String(password)) => Ok(Zeroizing::new(password)),
+        _ => Err(Error("desktop-private-identity-invalid".into())),
+    }
+}
+fn generated_password() -> Result<Zeroizing<String>> {
+    let mut random = Zeroizing::new(vec![0u8; 32]);
+    crypto(openssl::rand::rand_bytes(&mut random))?;
+    Ok(Zeroizing::new(URL_SAFE_NO_PAD.encode(&*random)))
+}
+/// The password goes straight into zeroizing storage, never a clonable Value.
+fn credential(password: &str, certificate: &[u8], key: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    let password = Zeroizing::new(
+        serde_json::to_string(password)
+            .map_err(|_| Error("desktop-private-identity-invalid".into()))?,
+    );
+    Ok(Zeroizing::new(format!("{{\"schema\":1,\"password\":{},\"certificate_sha256\":\"{}\",\"private_key_sha256\":\"{}\"}}", *password, hash(certificate), hash(key)).into_bytes()))
+}
 fn identity(m: &std::fs::Metadata) -> (u64, u64, u64, i64, i64, i64, i64, u32, u32, u64) {
     (
         m.dev(),
@@ -100,14 +122,7 @@ pub fn read(directory: &Path, uid: u32) -> Result<Identity> {
         credential["schema"].as_u64() == Some(1),
         "desktop-private-identity-invalid",
     )?;
-    let password = credential
-        .as_object_mut()
-        .and_then(|credential| credential.remove("password"))
-        .ok_or_else(|| enzimos_platform::Error("desktop-private-identity-invalid".into()))?;
-    let serde_json::Value::String(password) = password else {
-        return Err(Error("desktop-private-identity-invalid".into()));
-    };
-    let password = Zeroizing::new(password);
+    let password = stored_password(&mut credential)?;
     let _validated = Zeroizing::new(config::tls_config(directory, &password)?);
     require(
         credential["certificate_sha256"] == hash(&certificate)
@@ -143,7 +158,8 @@ fn renewal_due(directory: &Path, uid: u32) -> Result<bool> {
     let horizon = crypto(Asn1Time::days_from_now(30))?;
     Ok(crypto(cert.not_after().compare(&horizon))? != std::cmp::Ordering::Greater)
 }
-/// Opens or creates the sharing identity, renewing expired or interrupted credentials.
+/// Opens or creates the sharing identity, renewing an expired or interrupted one.
+/// The password stays the same.
 ///
 /// # Errors
 ///
@@ -163,6 +179,7 @@ pub fn ensure(directory: &Path, uid: u32) -> Result<Identity> {
     let names = ["certificate.pem", "private-key.pem", "credential.json"];
     let mut present = 0;
     let mut ordinary = true;
+    let mut kept = None;
     for name in names {
         match std::fs::symlink_metadata(directory.join(name)) {
             Ok(m) => {
@@ -193,7 +210,12 @@ pub fn ensure(directory: &Path, uid: u32) -> Result<Identity> {
         if !renew {
             return read(directory, uid);
         }
-        for name in names {
+        kept = private_read(&held, names[2], uid)
+            .and_then(|bytes| stored_password(&mut json::decode(&bytes, 16384)?))
+            .ok()
+            .filter(|password| config::sharing_password(password));
+        // The credential is replaced last, so an interruption cannot lose the password.
+        for name in &names[..2] {
             match std::fs::remove_file(directory.join(name)) {
                 Ok(()) => {}
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
@@ -229,11 +251,11 @@ pub fn ensure(directory: &Path, uid: u32) -> Result<Identity> {
     let cert = cert.build();
     let certificate = crypto(cert.to_pem())?;
     let key = Zeroizing::new(crypto(key.private_key_to_pem_pkcs8())?);
-    let mut random = Zeroizing::new(vec![0u8; 32]);
-    crypto(openssl::rand::rand_bytes(&mut random))?;
-    let password = Zeroizing::new(URL_SAFE_NO_PAD.encode(&*random));
-    // Password is emitted straight into zeroizing storage, never a clonable Value.
-    let credential = Zeroizing::new(format!("{{\"schema\":1,\"password\":\"{}\",\"certificate_sha256\":\"{}\",\"private_key_sha256\":\"{}\"}}", *password, hash(&certificate), hash(&key)).into_bytes());
+    let password = match kept {
+        Some(password) => password,
+        None => generated_password()?,
+    };
+    let credential = credential(&password, &certificate, &key)?;
     let named = files::directory(directory, Some(uid))?.metadata()?;
     let original = held.metadata()?;
     require(
@@ -245,7 +267,37 @@ pub fn ensure(directory: &Path, uid: u32) -> Result<Identity> {
         (names[1], key.as_slice()),
         (names[2], credential.as_slice()),
     ] {
-        files::atomic(&directory.join(name), bytes, 0o600, Some(uid), false)?;
+        let replace = name == names[2];
+        files::atomic(&directory.join(name), bytes, 0o600, Some(uid), replace)?;
     }
     read(directory, uid)
+}
+/// Stores the owner's own sharing password, or a newly generated one. Sharing
+/// uses it from its next start.
+///
+/// # Errors
+///
+/// Fails as [`ensure`] does, or when the server cannot take `password` unchanged.
+pub fn set_password(directory: &Path, uid: u32, password: Option<&str>) -> Result<()> {
+    let password = match password {
+        Some(password) => Zeroizing::new(password.to_owned()),
+        None => generated_password()?,
+    };
+    require(
+        config::sharing_password(&password),
+        "desktop-private-password-bound",
+    )?;
+    ensure(directory, uid)?;
+    let _lock = files::Lock::acquire(&directory.join("identity.lock"), uid)?;
+    let held = files::directory(directory, Some(uid))?;
+    let certificate = private_read(&held, "certificate.pem", uid)?;
+    let key = private_read(&held, "private-key.pem", uid)?;
+    files::atomic(
+        &directory.join("credential.json"),
+        &credential(&password, &certificate, &key)?,
+        0o600,
+        Some(uid),
+        true,
+    )?;
+    read(directory, uid).map(drop)
 }

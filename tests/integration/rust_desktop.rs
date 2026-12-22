@@ -93,6 +93,16 @@ fn private_tls_identity_persists_and_refuses_tampering() {
             .unwrap()
             .starts_with(b"enable_auth=true\nenable_pam=false\n")
     );
+    // A chosen password survives a renewed certificate, and one that would be cut is refused.
+    let own = "blue \"kettle\" #7=\\";
+    desktop_identity::set_password(&directory, uid, Some(own)).unwrap();
+    for refused in ["short", "twelve chars ", "tw\u{e9}lve letters"] {
+        assert!(desktop_identity::set_password(&directory, uid, Some(refused)).is_err());
+    }
+    std::fs::remove_file(directory.join("certificate.pem")).unwrap();
+    let renewed = desktop_identity::ensure(&directory, uid).unwrap();
+    assert_eq!(renewed.password(), own);
+    let certificate = std::fs::read(directory.join("certificate.pem")).unwrap();
     std::fs::set_permissions(
         directory.join("private-key.pem"),
         std::fs::Permissions::from_mode(0o644),

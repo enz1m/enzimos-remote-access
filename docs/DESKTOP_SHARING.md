@@ -134,10 +134,15 @@ connection UUID. The file is written only when an administrator approves.
 WayVNC offers encrypted VeNCrypt X509Plain only. No unauthenticated, legacy DES
 or plaintext fallback is enabled. The private owner files are under
 `~/.local/share/enzimos/remote-desktop`; use the library's bounded, ownership-checked
-`desktop_identity.read` to obtain the certificate fingerprint and generated
+`desktop_identity.read` to obtain the certificate fingerprint and
 sharing password. These are separate from the administrator and disk passwords.
 The service never puts the password in process arguments or public status.
 Reveal/copy credentials only as an explicit local owner action; never log them.
+The owner can choose the password with `set-sharing-password`, which reads it
+from standard input: 12 to 128 printable ASCII characters without a space at
+either end, none of them cut off by VeNCrypt or WayVNC's configuration file. An
+empty input generates one. Sharing uses the new password from its next start, and
+a renewed certificate keeps it.
 Clients must verify the displayed certificate fingerprint. Starting sharing can
 replace expired credentials or finish recovering an interrupted setup.
 
