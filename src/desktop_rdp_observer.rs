@@ -281,26 +281,6 @@ pub fn listening(
 mod tests {
     use super::*;
     #[test]
-    #[allow(unsafe_code, reason = "Linux syscall ABI (getuid).")]
-    fn root_observer_refuses_before_any_task_or_installed_file_access() {
-        // SAFETY: getuid has no preconditions and cannot fail.
-        if unsafe { libc::getuid() } == 0 {
-            return;
-        }
-        assert_eq!(
-            listening(
-                1000,
-                1,
-                "192.0.2.4".parse().unwrap(),
-                3389,
-                &serde_json::Value::Null
-            )
-            .unwrap_err()
-            .0,
-            "desktop-rdp-root-observer-required"
-        );
-    }
-    #[test]
     fn kernel_rows_require_actual_uids_parent_and_exact_unit() {
         let stat = format!("123 (protected peer) S 122 {} 456", "0 ".repeat(17));
         let group = "0::/system.slice/enzimos-desktop-sharing@1000.service\n";

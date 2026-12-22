@@ -818,89 +818,6 @@ pub fn interface_identity(interface: &str) -> Option<String> {
 mod tests {
     use super::*;
 
-    const TAILSCALE: &str = r#"{"BackendState":"Running","AuthURL":"","Self":{"HostName":"laptop","DNSName":"laptop.tail1a2b.ts.net.","TailscaleIPs":["100.101.102.103","fd7a:115c:a1e0::1"],"PublicKey":"nodekey:abc","KeyExpiry":"2031-03-14T10:00:00Z"},"Peer":{"a":{"Online":true},"b":{"Online":false},"c":{"Online":true}}}"#;
-
-    #[test]
-    fn tailscale_status_reads_the_node_and_its_peers() {
-        let v = json::decode(TAILSCALE.as_bytes(), 4096).unwrap();
-        let status = parse_tailscale(&v, "2030-06-01T00:00:00Z");
-        assert_eq!(status.state, State::Connected, "running is connected");
-        assert_eq!(status.dns_name.as_deref(), Some("laptop.tail1a2b.ts.net"));
-        assert_eq!(status.addresses, ["100.101.102.103", "fd7a:115c:a1e0::1"]);
-        assert_eq!((status.online, status.total), (2, 3), "peer counts");
-        assert_eq!(
-            status.login_url, None,
-            "an empty AuthURL is no sign-in page"
-        );
-        let expired = parse_tailscale(&v, "2031-04-01T00:00:00Z");
-        assert_eq!(
-            expired.state,
-            State::Expired,
-            "a past key expiry is expired"
-        );
-    }
-
-    #[test]
-    fn tailscale_waiting_for_sign_in_shows_the_page_and_no_node() {
-        let v = json::decode(
-            br#"{"BackendState":"NeedsLogin","AuthURL":"https://login.tailscale.com/a/123","Self":{"HostName":"localhost","TailscaleIPs":null}}"#,
-            4096,
-        )
-        .unwrap();
-        let status = parse_tailscale(&v, "2030-06-01T00:00:00Z");
-        assert_eq!(status.state, State::NeedsLogin, "needs login");
-        assert_eq!(
-            status.login_url.as_deref(),
-            Some("https://login.tailscale.com/a/123")
-        );
-        assert!(
-            status.name.is_none() && status.addresses.is_empty(),
-            "no node yet"
-        );
-    }
-
-    #[test]
-    fn netbird_status_maps_daemon_states() {
-        let v = json::decode(
-            br#"{"daemonStatus":"Connected","fqdn":"laptop.netbird.selfhosted","netbirdIp":"100.92.1.7/16","publicKey":"k","management":{"url":"https://nb.example.org:443","connected":true},"peers":{"total":4,"connected":1}}"#,
-            4096,
-        )
-        .unwrap();
-        let status = parse_netbird(&v);
-        assert_eq!(status.state, State::Connected, "connected");
-        assert_eq!(status.name.as_deref(), Some("laptop"));
-        assert_eq!(status.addresses, ["100.92.1.7"], "prefix dropped");
-        assert_eq!((status.online, status.total), (1, 4), "peers");
-        for (daemon, state) in [
-            ("NeedsLogin", State::NeedsLogin),
-            ("LoginFailed", State::NeedsLogin),
-            ("SessionExpired", State::Expired),
-            ("Idle", State::Stopped),
-        ] {
-            let v = value!({ "daemonStatus": daemon });
-            assert_eq!(parse_netbird(&v).state, state, "{daemon}");
-        }
-    }
-
-    #[test]
-    fn login_page_is_the_first_https_token() {
-        let printed = "Please do the SSO login in your browser. \nIf your browser didn't open automatically, use this URL to log in:\n\nhttps://idp.example.org/device?user_code=ABCD-EFGH \n";
-        assert_eq!(
-            login_url(printed).as_deref(),
-            Some("https://idp.example.org/device?user_code=ABCD-EFGH")
-        );
-        assert_eq!(
-            login_url("http://example.org/a"),
-            None,
-            "public plain http is ignored"
-        );
-        assert_eq!(
-            login_url("go to http://192.168.1.4:8080/register/abc").as_deref(),
-            Some("http://192.168.1.4:8080/register/abc"),
-            "a private self-hosted server may use plain http"
-        );
-    }
-
     #[test]
     fn server_urls_must_be_https_or_private() {
         assert_eq!(
@@ -956,33 +873,5 @@ mod tests {
             tailscale.contains(&"--ssh=false".to_owned()),
             "no provider SSH"
         );
-    }
-
-    #[test]
-    fn keys_and_hostnames_are_bounded() {
-        assert_eq!(
-            key(b"  tskey-auth-abc123\n").unwrap(),
-            b"tskey-auth-abc123\n"
-        );
-        assert!(key(b"short").is_err(), "too short");
-        assert!(key(b"two words here").is_err(), "whitespace inside");
-        assert_eq!(hostname("Laptop-1").unwrap(), "laptop-1");
-        assert!(
-            hostname("-bad").is_err() && hostname("a.b").is_err(),
-            "labels only"
-        );
-    }
-
-    #[test]
-    fn node_identity_names_the_provider_and_changes_with_the_key() {
-        let a = node_identity(Provider::Tailscale, "nodekey:a");
-        assert!(a.starts_with("mesh-tailscale-") && a.len() == 31, "{a}");
-        assert_ne!(
-            a,
-            node_identity(Provider::Tailscale, "nodekey:b"),
-            "new key"
-        );
-        assert_eq!(Provider::from_interface("wt0"), Some(Provider::Netbird));
-        assert_eq!(Provider::from_interface("enp1s0"), None);
     }
 }

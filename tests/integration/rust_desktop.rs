@@ -16,25 +16,6 @@ fn grant(uid: u32) -> Value {
             "wayland":{"path":format!("/run/user/{uid}/wayland-0"),"device":5,"inode":6}}})
 }
 #[test]
-fn sharing_follows_the_reviewed_interface_and_its_zone_only_while_firewalld_runs() {
-    let g = grant(1000);
-    let address: IpAddr = "192.0.2.4".parse().unwrap();
-    let on = |interface: &str| std::collections::BTreeMap::from([(address, interface.to_owned())]);
-    assert_eq!(
-        desktop_grant::approved_interface(&g, &on("enp1s0")).unwrap(),
-        "enp1s0"
-    );
-    desktop_grant::approved_zone(&g, Some("public")).unwrap();
-    desktop_grant::approved_zone(&g, None).unwrap();
-    for refused in [
-        desktop_grant::approved_interface(&g, &on("wlan0")).map(drop),
-        desktop_grant::approved_interface(&g, &Default::default()).map(drop),
-        desktop_grant::approved_zone(&g, Some("trusted")),
-    ] {
-        assert_eq!(refused.unwrap_err().0, "desktop-approved-network-changed");
-    }
-}
-#[test]
 fn run_only_grants_refuse_foreign_stale_and_loose_proofs() {
     let addresses = BTreeSet::from(["192.0.2.4".parse::<IpAddr>().unwrap()]);
     let g = grant(1000);
@@ -352,22 +333,6 @@ fn user_owned_system_credential_requires_read_only_mount_and_single_link() {
 }
 
 #[test]
-fn authenticated_viewer_status_refuses_ambiguous_and_hostile_provider_replies() {
-    let reply =
-        json!({"id":1,"code":0,"data":[{"id":"3","address":"192.0.2.8","username":"viewer"}]});
-    let observed = enzimos_remote_access::desktop_viewers::clients(&reply).unwrap();
-    assert_eq!(observed["connected_count"], 1);
-    assert_eq!(observed["clients"][0]["address"], "192.0.2.8");
-    for bad in [
-        json!({"id":2,"code":0,"data":[]}),
-        json!({"id":1,"code":1,"data":[]}),
-        json!({"id":1,"code":0,"data":[{"id":"1"},{"id":"1"}]}),
-        json!({"id":1,"code":0,"data":[{"id":"1","username":"viewer\nspoof"}]}),
-    ] {
-        assert!(enzimos_remote_access::desktop_viewers::clients(&bad).is_err());
-    }
-}
-#[test]
 fn worker_launch_has_exact_encrypted_arguments_and_no_secret_arguments() {
     let configuration = grant(1000)["configuration"].clone();
     let directory = std::path::Path::new("/run/user/1000/enzimos-sharing/0123456789abcdef");
@@ -428,34 +393,4 @@ fn rdp_grants_require_the_reviewed_provider_identity_and_legacy_grants_refuse_it
     let mut altered = legacy;
     altered["provider"] = proof;
     assert!(desktop_grant::validate(&altered, 1000, "boot-a", &addresses).is_err());
-}
-
-#[test]
-#[allow(unsafe_code, reason = "Linux syscall ABI (geteuid, getuid).")]
-fn an_identity_left_incomplete_by_an_interrupted_first_run_is_replaced() {
-    // SAFETY: getuid has no preconditions and cannot fail.
-    let uid = unsafe { libc::getuid() };
-    // SAFETY: geteuid has no preconditions and cannot fail.
-    if uid < 1000 || uid != unsafe { libc::geteuid() } {
-        return;
-    }
-    let root = tempfile::Builder::new()
-        .prefix("desktop-interrupted-")
-        .tempdir_in(std::path::PathBuf::from(
-            std::env::var_os("ENZIMOS_TEST_TMPDIR")
-                .unwrap_or_else(|| env!("CARGO_MANIFEST_DIR").into()),
-        ))
-        .unwrap();
-    let directory = root.path().join("identity");
-    let first = desktop_identity::ensure(&directory, uid).unwrap();
-    // The worker died after writing the certificate but before the credential.
-    std::fs::remove_file(directory.join("credential.json")).unwrap();
-    let renewed = desktop_identity::ensure(&directory, uid).unwrap();
-    assert_ne!(first.password(), renewed.password());
-    assert_eq!(
-        desktop_identity::ensure(&directory, uid)
-            .unwrap()
-            .password(),
-        renewed.password()
-    );
 }

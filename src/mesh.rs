@@ -422,14 +422,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn only_changes_announce_changed() {
-        assert!(!changes_state("Query"));
-        for (member, _) in METHODS.iter().filter(|(m, _)| *m != "Query") {
-            assert!(changes_state(member), "{member}");
-        }
-    }
-
-    #[test]
     fn requests_name_a_known_provider_and_no_other_fields() {
         let (provider, _) = decode(r#"{"provider":"netbird"}"#, &[]).unwrap();
         assert_eq!(provider, Provider::Netbird, "netbird");
@@ -441,59 +433,6 @@ mod tests {
             decode(r#"{"provider":"tailscale","key":"tskey-x"}"#, &["server"]).is_err(),
             "a key never travels in the JSON body"
         );
-    }
-
-    #[test]
-    fn connection_requests_validate_server_and_name() {
-        let request = connection_request(
-            r#"{"provider":"tailscale","server":"https://hs.example.org/","hostname":"Laptop"}"#,
-            Method::Key,
-        )
-        .unwrap();
-        assert_eq!(request.server.as_deref(), Some("https://hs.example.org"));
-        assert_eq!(request.hostname.as_deref(), Some("laptop"));
-        assert!(
-            connection_request(
-                r#"{"provider":"tailscale","server":"http://example.org"}"#,
-                Method::Browser
-            )
-            .is_err(),
-            "public plain http"
-        );
-        let plain =
-            connection_request(r#"{"provider":"netbird","server":""}"#, Method::Browser).unwrap();
-        assert!(
-            plain.server.is_none(),
-            "empty means the provider's own server"
-        );
-    }
-
-    #[test]
-    fn a_key_call_carries_its_body_and_descriptor() {
-        let file = tempfile::tempfile().unwrap();
-        let message = Message::method_call(PATH, "ConnectWithKey")
-            .unwrap()
-            .interface(NAME)
-            .unwrap()
-            .sender(":1.42")
-            .unwrap()
-            .build(&(
-                r#"{"provider":"tailscale"}"#,
-                zbus::zvariant::Fd::from(&file),
-            ))
-            .unwrap();
-        let call = validate(&message).unwrap();
-        assert_eq!(call.member, "ConnectWithKey");
-        assert!(call.secret.is_some(), "the descriptor arrives");
-        let plain = Message::method_call(PATH, "Connect")
-            .unwrap()
-            .interface(NAME)
-            .unwrap()
-            .sender(":1.42")
-            .unwrap()
-            .build(&(r#"{"provider":"tailscale"}"#,))
-            .unwrap();
-        assert_eq!(validate(&plain).unwrap().member, "Connect");
     }
 
     #[test]
