@@ -742,8 +742,19 @@ pub fn prepare_removal(provider: Provider) -> Result<()> {
     )
 }
 
-/// Whether firewalld runs: `firewall-cmd --state` succeeds only while it does.
+/// Whether firewalld runs: `firewall-cmd --state` succeeds only while it does. With the
+/// service stopped it waits ten seconds before it says so, hence the unit check.
 fn firewalld_running() -> Result<bool> {
+    let args = [
+        "show",
+        "--property=ActiveState",
+        "--value",
+        "firewalld.service",
+    ];
+    let state = run(SYSTEMCTL, &args, &[], 10)?;
+    if matches!(state.stdout.trim_ascii(), b"inactive" | b"failed") {
+        return Ok(false);
+    }
     Ok(run(FIREWALL_CMD, &["--state"], &[], 30)?.status.success())
 }
 
