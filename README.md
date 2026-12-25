@@ -6,7 +6,7 @@ manages its own OpenSSH instance and firewall rules, so an existing system SSH
 configuration stays intact.
 
 <p align="center">
-  <a href="docs/screenshots/remote.webp"><img src="docs/screenshots/remote.webp" width="800" alt="The Remote app with a list of saved computers and a desktop open over VNC"></a>
+  <a href="docs/screenshots/remote.png"><img src="docs/screenshots/remote.png" width="800" alt="The Remote app with a list of saved computers and a desktop open over VNC"></a>
   <br><sub>A shared desktop opened in [Remote](https://github.com/enz1m/remote)</sub>
 </p>
 
