@@ -5,6 +5,11 @@ active Wayland desktop over encrypted VNC. Hosting is off by default. The servic
 manages its own OpenSSH instance and firewall rules, so an existing system SSH
 configuration stays intact.
 
+<p align="center">
+  <a href="docs/screenshots/remote.webp"><img src="docs/screenshots/remote.webp" width="800" alt="The Remote app with a list of saved computers and a desktop open over VNC"></a>
+  <br><sub>A shared desktop opened in [Remote](https://github.com/enz1m/remote)</sub>
+</p>
+
 ## Hosting a connection
 
 Run `enzimos-remote capabilities` on an installed system to see which providers
