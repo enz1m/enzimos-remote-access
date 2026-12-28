@@ -197,6 +197,13 @@ impl System {
             "remote-unit-job-invalid",
         )
     }
+    pub(crate) async fn reload_ssh(&self) -> Result<()> {
+        require(self.unit == SSH, "remote-system-unit-invalid")?;
+        self.bus
+            .call(PATH, MANAGER, "KillUnit", &(SSH, "main", libc::SIGHUP))
+            .await
+    }
+
     /// Start or stop the unit (`start` or `stop`) and wait for the job.
     ///
     /// # Errors

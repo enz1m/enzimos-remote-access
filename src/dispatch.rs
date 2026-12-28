@@ -85,6 +85,12 @@ pub trait ReviewedProvider: Provider + Send + 'static {
     ///
     /// Fails when the state cannot be observed.
     fn review_disconnect(&mut self, uid: u32) -> Result<Value>;
+    /// Clear the listener's per-address penalties.
+    ///
+    /// # Errors
+    ///
+    /// Fails if the managed listener cannot reload.
+    fn clear_blocks(&mut self) -> Result<Value>;
     /// Current state for `uid`.
     ///
     /// # Errors
@@ -251,6 +257,10 @@ impl<P: ReviewedProvider> Dispatcher<P> {
             };
             if disconnect {
                 controller::disconnect_checked(&mut *p, peer.uid, check, before)
+            } else if initial["plan"]["clear_blocks"] == true {
+                let _exclusive = p.exclusive()?;
+                check(&mut *p)?;
+                p.clear_blocks()
             } else {
                 controller::apply_checked(&mut *p, peer.uid, &initial, check)
             }

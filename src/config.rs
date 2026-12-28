@@ -113,6 +113,23 @@ fn integer(v: &Value, lo: u64, hi: u64, code: &str) -> Result<u64> {
     require((lo..=hi).contains(&n), code)?;
     Ok(n)
 }
+fn penalties(policy: &Value) -> Result<String> {
+    json::fields(policy, "failures seconds")?;
+    let failures = integer(&policy["failures"], 0, 10, "ssh-block-limit")?;
+    let seconds = integer(&policy["seconds"], 600, 86400, "ssh-block-time")?;
+    require(matches!(seconds, 600 | 3600 | 86400), "ssh-block-time")?;
+    require(matches!(failures, 0 | 3 | 5 | 10), "ssh-block-limit")?;
+    if failures == 0 {
+        return Ok("PerSourcePenalties no".into());
+    }
+    let increment = seconds / failures;
+    // The accumulated penalty decays between connections.
+    let minimum = seconds - (increment / 2).min(60);
+    Ok(format!(
+        "PerSourcePenalties authfail:{increment}s invaliduser:{increment}s noauth:0s grace-exceeded:0s crash:90s min:{minimum}s max:{seconds}s"
+    ))
+}
+
 /// Validate an SSH configuration for `account` against the local `addresses`.
 ///
 /// # Errors
@@ -121,6 +138,9 @@ fn integer(v: &Value, lo: u64, hi: u64, code: &str) -> Result<u64> {
 pub fn ssh(v: &Value, account: &str, addresses: &BTreeSet<IpAddr>) -> Result<Value> {
     let mut required = v.clone();
     if let Some(fields) = required.as_object_mut() {
+        if let Some(policy) = fields.remove("blocking") {
+            penalties(&policy)?;
+        }
         fields.remove("allow_password");
         fields.remove("listen_addresses");
     }
@@ -286,6 +306,9 @@ pub fn render_ssh(c: &Value) -> Result<String> {
             _ => directive.to_owned(),
         }),
     );
+    if let Some(policy) = c.get("blocking") {
+        rows.push(penalties(policy)?);
+    }
     rows.push(format!(
         "AllowTcpForwarding {}",
         if forwarding { "local" } else { "no" }

@@ -221,6 +221,16 @@ impl ReviewedProvider for Ssh {
     fn review(&mut self, uid: u32, request: &Value) -> Result<Value> {
         root_context()?;
         require((1000..u32::MAX).contains(&uid), "ordinary-account-required")?;
+        if request == &value!({"schema":1,"clear_blocks":true}) {
+            let current = self
+                .state
+                .load()?
+                .ok_or_else(|| Error("remote-owner-mismatch".into()))?;
+            require(current["uid"] == uid, "remote-owner-mismatch")?;
+            require(self.listener_active()?, "ssh-listener-not-active")?;
+            let plan = value!({"schema":1,"clear_blocks":true,"uid":uid,"previous_state_sha256":json::fingerprint(&current)?});
+            return Ok(value!({"plan_sha256":json::fingerprint(&plan)?,"plan":plan}));
+        }
         let account = accounts::lookup_uid(uid)?;
         let enabled = request["enabled"].as_bool() != Some(false);
         let addresses = if enabled {
@@ -238,6 +248,22 @@ impl ReviewedProvider for Ssh {
         let mut primary = None;
         let mut identity = Value::Null;
         if enabled {
+            let port = approved_port(&configuration)?;
+            let main = self.runtime.block_on(self.system.properties())?.main_pid;
+            for address in approved_addresses(&configuration)? {
+                if main != 0 && crate::connections::listener(main, uid, address, port)? {
+                    continue;
+                }
+                let socket = if address.is_ipv4() {
+                    tokio::net::TcpSocket::new_v4()?
+                } else {
+                    tokio::net::TcpSocket::new_v6()?
+                };
+                socket.set_reuseaddr(true)?;
+                socket
+                    .bind((address, port).into())
+                    .map_err(|_| Error("ssh-port-in-use".into()))?;
+            }
             firewall::lease_rules(&configuration)?;
             identity = self.runtime.block_on(network::review(
                 &self.bus,
@@ -261,6 +287,27 @@ impl ReviewedProvider for Ssh {
         let key_only = configuration.get("allow_password").and_then(Value::as_bool) != Some(true);
         let plan = value!({"schema":1,"configuration":configuration,"uid":uid,"interface":interface,"zone":zone,"network":identity,"previous_state_sha256":json::fingerprint(&value!(self.state.load()?))?,"interfaces":interfaces,"zones":zones,"key_only":key_only,"root_login":false,"existing_sessions_disconnected":false,"stock_sshd_changed":false,"private_host_identity":true});
         Ok(value!({"plan_sha256":json::fingerprint(&plan)?,"plan":plan}))
+    }
+    fn clear_blocks(&mut self) -> Result<Value> {
+        let current = self
+            .state
+            .load()?
+            .ok_or_else(|| Error("remote-owner-mismatch".into()))?;
+        let owner = uid(&current)?;
+        let main = self.runtime.block_on(self.system.properties())?.main_pid;
+        let table = crate::sockets::table()?;
+        let mut old = crate::sockets::inodes(main, owner)?;
+        old.retain(|inode| table.get(inode).is_some_and(|s| s.state == "0A"));
+        require(!old.is_empty(), "ssh-listener-not-active")?;
+        self.runtime.block_on(self.system.reload_ssh())?;
+        // A re-exec keeps the PID. Wait for the old listening sockets to close.
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while !old.is_disjoint(&crate::sockets::inodes(main, owner)?) {
+            require(Instant::now() < deadline, "ssh-listener-socket-unconfirmed")?;
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        self.verify_listener(&current["configuration"])?;
+        Ok(value!({"schema":1,"listening":true}))
     }
     fn review_disconnect(&mut self, uid: u32) -> Result<Value> {
         let current = self

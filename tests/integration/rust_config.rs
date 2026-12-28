@@ -157,3 +157,19 @@ fn malformed_or_ambiguous_approval_records_refuse() {
         assert!(state::validate(&changed).is_err());
     }
 }
+
+#[test]
+fn address_penalties_preserve_legacy_defaults_and_validate_both_controls() {
+    let addresses = BTreeSet::from(["192.168.10.5".parse().unwrap()]);
+    let render = |v: &Value| config::render_ssh(&config::ssh(v, "admin", &addresses)?);
+    let mut request = fixture();
+    assert!(!render(&request).unwrap().contains("PerSourcePenalties"));
+    request["blocking"] = json!({"failures":5,"seconds":600});
+    let text = render(&request).unwrap();
+    assert!(text.contains("authfail:120s"));
+    assert!(text.contains("min:540s max:600s"));
+    for (count, seconds) in [(4, 600), (5, 7200)] {
+        request["blocking"] = json!({"failures":count,"seconds":seconds});
+        assert!(render(&request).is_err());
+    }
+}
