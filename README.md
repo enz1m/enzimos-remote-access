@@ -85,6 +85,10 @@ polkit rules and firewall policy. Cargo tests use private buses, temporary state
 and fixture processes. Use a disposable guest to validate installed hosting,
 authorization, capture and network behavior.
 
+## Community
+
+Questions, ideas or something to show? Join the [enzimOS forum](https://forum.enzim.dev).
+
 ## License
 
 [MIT](LICENSE)
